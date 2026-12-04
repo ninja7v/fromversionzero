@@ -248,7 +248,7 @@ def classify(path: str, graph: Graph, plan: Plan) -> None:
 def plan_for(event: str, changed: list[str] | None, root: Path) -> Plan:
     """``changed`` is ``None`` when the changed files are unknown."""
     plan = Plan()
-    if event != "pull_request" or changed is None:
+    if changed is None:
         plan.run_everything(f"{event} event or unknown diff: everything")
         return plan
     graph = Graph.load(root)
@@ -267,11 +267,19 @@ def plan_for(event: str, changed: list[str] | None, root: Path) -> Plan:
 # GitHub Actions entry point
 # ----------------------------------------------------------------------
 def changed_files(event: str, base: str, head: str) -> list[str] | None:
-    """Files changed by every commit of the pull request; ``None`` when unknown."""
-    if event != "pull_request" or not base:
+    """Files a pull request or a push changes; ``None`` when unknown."""
+    if event == "pull_request":
+        # Three dots: everything since the merge base, i.e. every commit of the PR.
+        span = f"{base}...{head}"
+    elif event == "push":
+        # The branch before and after the push (force pushes included). A new
+        # branch has no "before" (all zeros): unknown.
+        span = f"{base}..{head}"
+    else:
         return None  # scheduled or manual run
-    # Three dots: everything since the merge base, i.e. every commit of the PR.
-    cmd = ["git", "diff", "--name-only", "--no-renames", f"{base}...{head}"]
+    if not base or not head or set(base) == {"0"}:
+        return None
+    cmd = ["git", "diff", "--name-only", "--no-renames", span]
     result = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if result.returncode != 0:  # e.g. a commit is missing from the checkout
         print(result.stderr, file=sys.stderr)
