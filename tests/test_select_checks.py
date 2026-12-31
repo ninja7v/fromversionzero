@@ -35,7 +35,8 @@ def chosen(out: dict[str, str]) -> set[str]:
 
 
 def jobs(out: dict[str, str]) -> list[dict]:
-    return json.loads(out["matrix"])["include"]
+    macos = json.loads(out["macos_matrix"])["include"] if out["macos_matrix"] else []
+    return json.loads(out["matrix"])["include"] + macos
 
 
 def test_documentation_runs_nothing() -> None:
@@ -125,6 +126,14 @@ def test_mixed_changes_combine_their_checks() -> None:
 def test_pull_requests_use_one_macos_and_one_windows_job() -> None:
     oses = [j["os"] for j in jobs(selected("src/fromversionzero/timeline.py"))]
     assert oses.count("macos-latest") == oses.count("windows-latest") == 1
+
+
+def test_macos_jobs_are_kept_out_of_the_blocking_matrix() -> None:
+    for path in ("src/fromversionzero/timeline.py", "uv.lock"):
+        out = selected(path)
+        assert "macos" not in out["matrix"]
+        assert {j["os"] for j in json.loads(out["macos_matrix"])["include"]} == {"macos-latest"}
+    assert selected("schema/x.json")["macos_matrix"] == ""  # no macOS job: skipped
 
 
 @pytest.mark.parametrize("event", ["schedule", "workflow_dispatch"])

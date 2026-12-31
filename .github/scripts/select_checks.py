@@ -290,10 +290,14 @@ def changed_files(event: str, base: str, head: str) -> list[str] | None:
 def outputs(plan: Plan) -> dict[str, str]:
     tests = sorted(plan.tests)
     lowest = [t for t in tests if t != "tests/test_golden.py"]  # goldens need locked deps
+    # macOS runs in its own job, which does not block the CI result.
+    macos = [j for j in MATRICES[plan.tier] if j["os"] == "macos-latest"]
+    blocking = [j for j in MATRICES[plan.tier] if j not in macos]
     return {
         "tier": plan.tier,
         "tests": " ".join(tests),
-        "matrix": json.dumps({"include": MATRICES[plan.tier]}),
+        "matrix": json.dumps({"include": blocking}),
+        "macos_matrix": json.dumps({"include": macos}) if macos else "",
         "lowest_tests": " ".join(lowest) if plan.tier in ("standard", "full") else "",
         "quality": str(plan.quality).lower(),
         "package": str(plan.package).lower(),
@@ -309,7 +313,7 @@ def main(argv: list[str]) -> int:
     result = outputs(plan)
     report = [f"Changed files: {'unknown' if changed is None else len(changed)}"]
     report += [f"- {r}" for r in plan.reasons]
-    report += [f"{k}: {v}" for k, v in result.items() if k != "matrix"]
+    report += [f"{k}: {v}" for k, v in result.items() if "matrix" not in k]
     print("\n".join(report))
     for env, text in (
         ("GITHUB_OUTPUT", "".join(f"{k}={v}\n" for k, v in result.items())),

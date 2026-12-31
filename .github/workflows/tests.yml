@@ -4,7 +4,8 @@ name: CI
 # by a pull request to main (all its commits) or by a push to main to the checks
 # they affect, following the import graph (see .github/scripts/select_checks.py).
 # Scheduled and manual runs check everything. Make "CI result" the required status check: it fails when a
-# job failed and passes when the jobs a change does not need were skipped.
+# job failed and passes when the jobs a change does not need were skipped. macOS jobs
+# are reported but never block: GitHub often has no free macOS runner and cancels them.
 
 on:
   push:
@@ -29,6 +30,7 @@ jobs:
     outputs:
       tests: ${{ steps.select.outputs.tests }}
       matrix: ${{ steps.select.outputs.matrix }}
+      macos_matrix: ${{ steps.select.outputs.macos_matrix }}
       lowest_tests: ${{ steps.select.outputs.lowest_tests }}
       quality: ${{ steps.select.outputs.quality }}
       package: ${{ steps.select.outputs.package }}
@@ -51,7 +53,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - run: uv sync --locked --extra dev
       - name: Ruff format
         run: uv run ruff format --check .
@@ -73,9 +75,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     continue-on-error: ${{ matrix.experimental }}   # pre-release Python: reported only
-    steps:
+    steps: &test-steps
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked --extra dev
@@ -93,6 +95,20 @@ jobs:
           path: tests/golden/*.actual.png
           if-no-files-found: ignore
 
+  test-macos:
+    # Informational: "CI result" must not need this job. continue-on-error alone is
+    # not enough, a job that never gets a runner ends as "cancelled", not "failure".
+    needs: [changes, quality]
+    if: ${{ !cancelled() && !failure() && needs.changes.outputs.tests != '' && needs.changes.outputs.macos_matrix != '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.macos_matrix) }}
+    name: test (${{ matrix.os }}, ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    continue-on-error: true
+    steps: *test-steps
+
   lowest:
     # The oldest dependency versions pyproject.toml allows must still work.
     # Golden frames and the schema snapshot are tied to the locked versions.
@@ -102,7 +118,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.12"
       - name: Pytest with the minimum dependency versions
@@ -120,7 +136,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - name: Build sdist and wheel
         run: uv build
       - name: Smoke-test the installed wheel outside the checkout
@@ -152,7 +168,7 @@ jobs:
         with:
           repository: ninja7v/fromversionzero-data
           path: data
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - run: uv sync --locked
       - name: Validate every published dataset
         run: uv run fromversionzero validate --data-root data --strict
@@ -168,7 +184,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Every needed job passed
+      - name: Every needed job passed (macOS is not needed)
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |

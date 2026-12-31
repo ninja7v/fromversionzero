@@ -29,7 +29,9 @@ a push to `main` changes to the test files that reach them. Documentation runs n
 files (`examples/`, `schema/`, `video.json`) run their tests on one Linux job;
 code and test changes run on Linux for every Python plus macOS and Windows;
 dependency, CI and unrecognised files, and the scheduled (1st and 15th of the
-month) and manual runs use the full OS x Python matrix. The job summary of
+month) and manual runs use the full OS x Python matrix. macOS jobs are
+informational: they never fail `CI result`, because GitHub often has no free
+macOS runner. Check them by hand when a change is OS-sensitive. The job summary of
 `changes` lists why each check was selected. When a new kind of file needs its
 own rule, add it to `classify()` and a case to `tests/test_select_checks.py`.
 
