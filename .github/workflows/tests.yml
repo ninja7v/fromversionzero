@@ -1,16 +1,16 @@
 name: CI
 
 # Jobs run only when a change needs them: the "changes" job maps the files changed
-# by every commit of a pull request to main to the checks they affect, following
-# the import graph (see .github/scripts/select_checks.py). Scheduled and manual
-# runs check everything. Make "CI result" the required status check: it fails when a
+# by a pull request to main (all its commits) or by a push to main to the checks
+# they affect, following the import graph (see .github/scripts/select_checks.py).
+# Scheduled and manual runs check everything. Make "CI result" the required status check: it fails when a
 # job failed and passes when the jobs a change does not need were skipped.
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
-  schedule:
-    - cron: "0 7 1,15 * *"   # twice a month: the datasets change independently of this repo
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,9 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A push run only checks what that push changed: never cancel one, or its
+  # commits would go unchecked on main.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -32,14 +34,14 @@ jobs:
       package: ${{ steps.select.outputs.package }}
       datasets: ${{ steps.select.outputs.datasets }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 0   # the diff spans every commit of the pull request
+          fetch-depth: 0   # the diff spans every commit of the pull request or push
       - id: select
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.event.after }}
         run: python3 .github/scripts/select_checks.py "$EVENT" "$BASE" "$HEAD"
 
   quality:
@@ -48,7 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
       - run: uv sync --locked --extra dev
       - name: Ruff format
@@ -72,7 +74,7 @@ jobs:
     timeout-minutes: 15
     continue-on-error: ${{ matrix.experimental }}   # pre-release Python: reported only
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: ${{ matrix.python }}
@@ -85,7 +87,7 @@ jobs:
         run: uv run pytest $TESTS --cov --cov-report=term --cov-report=xml -W error::DeprecationWarning
       - name: Upload golden-frame diffs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: golden-diffs-${{ matrix.os }}-${{ matrix.python }}
           path: tests/golden/*.actual.png
@@ -98,8 +100,7 @@ jobs:
     if: ${{ !cancelled() && !failure() && needs.changes.outputs.lowest_tests != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.12"
@@ -117,7 +118,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
       - name: Build sdist and wheel
         run: uv build
@@ -131,7 +132,7 @@ jobs:
           printf '{"resolution":"240p","fps":4,"ssaa_factor":1,"intro_duration":0.5,"outro_duration":0.5,"hold_duration":0.5,"speculation_duration":1}' > video.json
           smoke/bin/fromversionzero render --product Widget --data-root "$GITHUB_WORKSPACE/tests/fixtures/data" --output-folder out
           test -s out/Widget_landscape_240p.mp4
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
@@ -145,8 +146,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           repository: ninja7v/fromversionzero-data
           path: data

@@ -24,8 +24,8 @@ uv run pytest --cov
 ```
 
 CI runs only what a change can affect: `.github/scripts/select_checks.py`
-follows the import graph from the files a pull request changes (all of its
-commits) to the test files that reach them. Documentation runs nothing; data
+follows the import graph from the files a pull request (all of its commits) or
+a push to `main` changes to the test files that reach them. Documentation runs nothing; data
 files (`examples/`, `schema/`, `video.json`) run their tests on one Linux job;
 code and test changes run on Linux for every Python plus macOS and Windows;
 dependency, CI and unrecognised files, and the scheduled (1st and 15th of the

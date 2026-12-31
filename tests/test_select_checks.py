@@ -172,3 +172,14 @@ def test_diff_covers_every_commit_of_a_pull_request(
     assert sc.changed_files("pull_request", base, head) == ["first.txt", "second.txt"]
     assert sc.changed_files("pull_request", "f" * 40, head) is None  # missing commit
     assert sc.changed_files("workflow_dispatch", "", "") is None  # no diff: everything
+    # A push to main: what the branch gained, whatever was already on it.
+    git("merge", "-q", "--no-edit", "feature")
+    merged = git("rev-parse", "HEAD")
+    assert sc.changed_files("push", base, merged) == ["first.txt", "second.txt"]
+    assert sc.changed_files("push", "0" * 40, merged) is None  # new branch
+    assert sc.changed_files("push", "f" * 40, merged) is None  # missing commit
+
+
+def test_pushes_select_like_pull_requests() -> None:
+    out = sc.outputs(sc.plan_for("push", ["src/fromversionzero/cli.py"], ROOT))
+    assert CLI <= chosen(out) and out["tier"] == "standard"
