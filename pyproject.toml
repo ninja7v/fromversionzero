@@ -38,7 +38,7 @@ dependencies = [
 dev = [
     "pytest>=8.0",
     "pytest-cov>=5.0",
-    "ruff==0.17.4",
+    "ruff==0.17.8",
     "mypy>=1.11",
     "lizard>=1.17",
 ]
